@@ -17,7 +17,6 @@ void polxvec_jlproj_collapsmat(polxvec *r, size_t nr, const uint8_t *mat1, const
                                const int64_t *alpha);
 void polxvec_jlproj_collapsmat_stream(polxvec *r, size_t nr, const aes128ctr_ctx *ctx, size_t matlen,
                                       const int64_t *alpha);
-void jlproj_stream(uint8_t *out, const aes128ctr_ctx *ctx, size_t off, size_t len);
 void polyvec_jlproj_add_bin1_stream(int32_t r[256], const poly *p, size_t len, const aes128ctr_ctx *ctx,
                                     size_t matlen);
 void polyvec_jlproj_add_bin1_multi_stream(int32_t *r, poly *const *p, const size_t *len, size_t np,
