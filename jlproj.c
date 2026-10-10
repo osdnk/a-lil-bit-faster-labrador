@@ -311,12 +311,15 @@ static void jlproj_apply64x4(int32_t *out[4], const __m512i *tab, const __m512i 
   }
 }
 
-void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len, size_t np,
-                                   const uint8_t *mat1, const uint8_t *mat2)
+static void jlproj_multi_core(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                              const uint8_t *mat1, const uint8_t *mat2, const aes128ctr_ctx *ctx,
+                              size_t matlen)
 {
   size_t i,j,k,l,g,maxlen,pf;
   __m512i tab4[4*16],idx[2][256];
   int32_t *out4[4];
+  alignas(64) uint8_t buf[2*256*N/8];
+  const uint8_t *c1, *c2;
 
   maxlen = 0;
   for(l=0;l<np;l++)
@@ -324,25 +327,35 @@ void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len
 
   k = 2;
   for(i=0;i<maxlen;i++) {
+    if(ctx) {
+      jlproj_stream(buf,ctx,256*N/8*i,256*N/8);
+      jlproj_stream(&buf[256*N/8],ctx,256*N/8*(matlen+i),256*N/8);
+      c1 = buf;
+      c2 = &buf[256*N/8];
+    }
+    else {
+      c1 = &mat1[256*N/8*i];
+      c2 = &mat2[256*N/8*i];
+    }
     g = 0;
     for(l=0;l<np;l++)
       g += (i < len[l]);
     if(g < 3) {
       for(j=0;j<N/64;j++) {
-        pf = (k++ < N/64*maxlen) ? 2*2048 : 0;
+        pf = (!ctx && k++ < N/64*maxlen) ? 2*2048 : 0;
         for(l=0;l<np;l++) {
           if(i < len[l]) {
-            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&mat1[256*N/8*i+2048*j],pf);
-            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&mat2[256*N/8*i+2048*j],pf);
+            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&c1[2048*j],pf);
+            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&c2[2048*j],pf);
           }
         }
       }
       continue;
     }
     for(j=0;j<N/64;j++) {
-      pf = (k++ < N/64*maxlen) ? 2*2048 : 0;
-      jlproj_idx64(idx[0],&mat1[256*N/8*i+2048*j],pf);
-      jlproj_idx64(idx[1],&mat2[256*N/8*i+2048*j],pf);
+      pf = (!ctx && k++ < N/64*maxlen) ? 2*2048 : 0;
+      jlproj_idx64(idx[0],&c1[2048*j],pf);
+      jlproj_idx64(idx[1],&c2[2048*j],pf);
       g = 0;
       for(l=0;l<np;l++) {
         if(i < len[l]) {
@@ -364,6 +377,18 @@ void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len
 
   for(i=0;i<256*np;i++)
     r[i] >>= 1;
+}
+
+void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                                   const uint8_t *mat1, const uint8_t *mat2)
+{
+  jlproj_multi_core(r,p,len,np,mat1,mat2,NULL,0);
+}
+
+void polyvec_jlproj_add_bin1_multi_stream(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                                          const aes128ctr_ctx *ctx, size_t matlen)
+{
+  jlproj_multi_core(r,p,len,np,NULL,NULL,ctx,matlen);
 }
 
 void poly_jlproj_add(int32_t out[256], const poly in, const uint8_t mat[256*N/8]) {

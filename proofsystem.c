@@ -285,6 +285,26 @@ void jl_project_stream(
   polyvec_jlproj_add_bin1_stream(r, p, len, &js->ctx, js->len);
 }
 
+void jl_project_multi_stream(
+  int32_t *r,
+  poly *const *p,
+  const size_t *len,
+  size_t np,
+  const jlstream js
+)
+{
+  size_t i;
+
+  if(np < 3){
+    for(i=0;i<np;i++){
+      jl_project_stream(&r[256*i], p[i], len[i], js);
+    }
+    return;
+  }
+  memset(r, 0, 256*np*sizeof(int32_t));
+  polyvec_jlproj_add_bin1_multi_stream(r, p, len, np, &js->ctx, js->len);
+}
+
 void jl_aggregate_mat_stream(
   polxvec *phi, 
   size_t nphi,
