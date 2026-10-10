@@ -881,7 +881,7 @@ void polxvec_scale_add(polxvec r, const polxvec a, int64_t s) {
   }
 }
 
-static size_t polxvec_sprod_extension_internal(polxvec c, const polxvec a, const polxvec b, int add) {
+static size_t polxvec_sprod_extension_internal(polxvec c, const polxvec a, const polxvec b, int add, int blocked) {
   size_t i,j,k;
   size_t deg;
   size_t off_a = 0;
@@ -916,7 +916,10 @@ static size_t polxvec_sprod_extension_internal(polxvec c, const polxvec a, const
     }
   }
   for(i=0;i<K;i++) {
-    if(!add)
+    if(!add && blocked)
+      polyvec_sprod_extension_blocked(c->proj[i],a->proj[i],b->proj[i],
+                                      c->stride,a->stride,b->stride,deg,c->len,b->len,primes[i]);
+    else if(!add)
       polyvec_sprod_extension(c->proj[i],a->proj[i],b->proj[i],
                               c->stride,a->stride,b->stride,deg,c->len,b->len,primes[i]);
     else {
@@ -930,11 +933,15 @@ static size_t polxvec_sprod_extension_internal(polxvec c, const polxvec a, const
 }
 
 size_t polxvec_sprod_extension(polxvec c, const polxvec a, const polxvec b){
-  return polxvec_sprod_extension_internal(c, a, b, 0);
+  return polxvec_sprod_extension_internal(c, a, b, 0, 0);
 }
 
 size_t polxvec_sprod_extension_add(polxvec c, const polxvec a, const polxvec b){
-  return polxvec_sprod_extension_internal(c, a, b, 1);
+  return polxvec_sprod_extension_internal(c, a, b, 1, 0);
+}
+
+size_t polxvec_sprod_extension_blocked(polxvec c, const polxvec a, const polxvec b){
+  return polxvec_sprod_extension_internal(c, a, b, 0, 1);
 }
 
 size_t polxvec_collaps_add_extension(polxvec c, const polxvec b, const polxvec a, size_t off_a) {
@@ -999,6 +1006,51 @@ size_t polxvec_pairwise_sprod(polxvec g, const polxvec a, const polxvec b, size_
   for(i=0;i<K;i++)
     polyvec_pairwise_sprod(g->proj[i],a->proj[i],b->proj[i],r,n,primes[i]);
   return m;
+}
+
+static double polxvec_sprod_width(const polxvec a, const polxvec b) {
+  size_t i;
+  double w = 0;
+  const size_t len = MIN(a->len,b->len);
+
+  for(i=0;i<len;i++)
+    w += N*a->widths[i*a->stride]*b->widths[i*b->stride];
+  return w;
+}
+
+void polxvec_sprod_pairs(polxvec g, const polxvec a[], const polxvec b[], size_t r) {
+  size_t i,j,k;
+  size_t la[r], lb[r];
+  const poly *pa[r], *pb[r];
+
+  assert(g->len == (r*r+r)/2);
+  for(i=0;i<r;i++) {
+    assert(a[i]->stride == a[0]->stride && (!b || b[i]->stride == a[0]->stride));
+    la[i] = a[i]->len;
+    lb[i] = (b) ? b[i]->len : 0;
+  }
+  if(g->widths) {
+    k = 0;
+    for(i=0;i<r;i++) {
+      for(j=i;j<r;j++) {
+        if(!b)
+          g->widths[k*g->stride] = polxvec_sprod_width(a[i],a[j]);
+        else if(i == j)
+          g->widths[k*g->stride] = polxvec_sprod_width(a[i],b[i]);
+        else
+          g->widths[k*g->stride] = polxvec_sprod_width(a[i],b[j]) + polxvec_sprod_width(a[j],b[i]);
+        assert(g->widths[k*g->stride] <= MAXWIDTH);
+        k += 1;
+      }
+    }
+  }
+  for(k=0;k<K;k++) {
+    for(i=0;i<r;i++) {
+      pa[i] = a[i]->proj[k];
+      pb[i] = (b) ? b[i]->proj[k] : NULL;
+    }
+    polyvec_sprod_pairs(g->proj[k],g->stride,pa,(b) ? pb : NULL,la,lb,a[0]->stride,r,primes[k]);
+  }
 }
 
 void polx_bindec(poly *r, const polx a, ssize_t stride, size_t t) {
