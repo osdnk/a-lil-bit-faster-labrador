@@ -312,7 +312,8 @@ void ldr_tail_prove(
 )
 {
   size_t i, off;
-  uint8_t *jlmat1, *jlmat2, hashbuf[1024];
+  uint8_t hashbuf[1024];
+  jlstream js;
   poly *sy[pp->r], *sout;
   polx *chalx_amortize;
   polxvec sxl, sxq[pp->r], sxq_old[ist->r], phi[pp->r], phi_amortize, tx, liftx;
@@ -366,15 +367,15 @@ void ldr_tail_prove(
 
   // JL projections
 
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nn);
-  jl_project(pi->p, sy[0], pp->nn, jlmat1, jlmat2);
+  jl_sample_stream(js, ost->h, pp->nn);
+  jl_project_stream(pi->p, sy[0], pp->nn, js);
 
   memcpy(hashbuf, pi->p, 1024);
   shake128(ost->h, 16, hashbuf, 1024);
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, ist, jlmat1, jlmat2, pi->p, pp->nn, pp->r_old, ost->h);
+  ldr_aggregate_zq(zqagg, ist, js, pi->p, pp->nn, pp->r_old, ost->h);
 
   // Lift constraints
 
@@ -415,7 +416,6 @@ void ldr_tail_prove(
   polxvec_free(tx);
   polxvec_free(liftx);
   polxvec_free(phi_amortize);
-  free(jlmat1);
   free(chalx_amortize);
 }
 
@@ -427,7 +427,8 @@ int ldr_tail_reduce(
 )
 {
   size_t i, off;
-  uint8_t *jlmat1, *jlmat2, hashbuf[1024];
+  uint8_t hashbuf[1024];
+  jlstream js;
   polx *chalx_amortize;
   polxvec phi[pp->r], phi_amortize, liftx, liftx_sv;
   sparsecnst zqagg[LIFTS], finalcnst;
@@ -443,7 +444,7 @@ int ldr_tail_reduce(
 
   // Sample JL matrices
 
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nn);
+  jl_sample_stream(js, ost->h, pp->nn);
 
   // Check JL norm
 
@@ -452,7 +453,6 @@ int ldr_tail_reduce(
                     "larger than the bound (%" PRId64 " > %" PRIu64 ")\n", 
                     jlproj_normsq(pi->p), JL_L2_MULT * pp->normsq_global);
     statement_free(ost);
-    free(jlmat1);
     return 1;
   }
 
@@ -463,8 +463,7 @@ int ldr_tail_reduce(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, ist, jlmat1, jlmat2, pi->p, pp->nn, pp->r_old, ost->h);
-  free(jlmat1);
+  ldr_aggregate_zq(zqagg, ist, js, pi->p, pp->nn, pp->r_old, ost->h);
 
   // Update constraints with liftings
 

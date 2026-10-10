@@ -10,8 +10,7 @@
 void ldr_aggregate_zq(
   sparsecnst zqagg[LIFTS], 
   const statement ist, 
-  const uint8_t *jlmat1, 
-  const uint8_t *jlmat2,
+  const jlstream js,
   const int32_t p[256], 
   size_t nn,
   size_t r_old,
@@ -49,7 +48,7 @@ void ldr_aggregate_zq(
     polxvec_init_subvec2(jlagg[i], zqagg[i]->lin->phi[0], 0, 1, nn);
   }
 
-  jl_aggregate_mat(jlagg, LIFTS, jlmat1, jlmat2, chalz_jl[0]);
+  jl_aggregate_mat_stream(jlagg, LIFTS, js, chalz_jl[0]);
 
   for(i=0;i<LIFTS;i++){
     proj = jlproj_collapsproj(p, chalz_jl[i]);
@@ -224,7 +223,8 @@ void ldr_prove(
 )
 {
   size_t i, off, tpos;
-  uint8_t *jlmat1, *jlmat2, hashbuf[1024];
+  uint8_t hashbuf[1024];
+  jlstream js;
   poly *sy[pp->r], *sout;
   polx *chalx_amortize;
   polxvec sxl, sxq[pp->r], sxq_old[ist->r], phi[pp->r];
@@ -294,15 +294,15 @@ void ldr_prove(
 
   // JL projections
 
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nn);
-  jl_project(pi->p, sy[0], pp->nn, jlmat1, jlmat2);
+  jl_sample_stream(js, ost->h, pp->nn);
+  jl_project_stream(pi->p, sy[0], pp->nn, js);
 
   memcpy(hashbuf, pi->p, 1024);
   shake128(ost->h, 16, hashbuf, 1024);
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, ist, jlmat1, jlmat2, pi->p, pp->nn, pp->r_old, ost->h);
+  ldr_aggregate_zq(zqagg, ist, js, pi->p, pp->nn, pp->r_old, ost->h);
 
   // Lift constraints
 
@@ -372,7 +372,6 @@ void ldr_prove(
   polxvec_free(u2x);
   polxvec_free(hd);
   polxvec_free(zx);
-  free(jlmat1);
   free(chalx_amortize);
 }
 
@@ -384,7 +383,8 @@ int ldr_reduce(
 )
 {
   size_t i, off;
-  uint8_t *jlmat1, *jlmat2, hashbuf[1024];
+  uint8_t hashbuf[1024];
+  jlstream js;
   int check;
   polx *chalx_amortize;
   polxvec phi[pp->r], liftx, liftx_sv;
@@ -399,13 +399,12 @@ int ldr_reduce(
 
   // Sample JL matrices
 
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nn);
+  jl_sample_stream(js, ost->h, pp->nn);
 
   // Check JL norm
 
   if(jlproj_normsq(pi->p) > JL_L2_MULT * pp->normsq_global){
     statement_free(ost);
-    free(jlmat1);
     return 1;
   }
 
@@ -416,8 +415,7 @@ int ldr_reduce(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, ist, jlmat1, jlmat2, pi->p, pp->nn, pp->r_old, ost->h);
-  free(jlmat1);
+  ldr_aggregate_zq(zqagg, ist, js, pi->p, pp->nn, pp->r_old, ost->h);
 
   // Update constraints with liftings
 

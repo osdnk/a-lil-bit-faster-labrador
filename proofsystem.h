@@ -8,6 +8,7 @@
 #include "poly.h"
 #include "polx.h"
 #include "polz.h"
+#include "aesctr.h"
 
 #define PS_Q ((1ULL<<LOGQ)-QOFF)
 #define PS_TAU  sqrt(TAU1 + 4*TAU2) // bound on the l2-norm of the challenges
@@ -78,6 +79,11 @@ void update_hash_polz(uint8_t h[16], const polz *in, size_t len);
 void commit(polxvec out, const polxvec in);
 size_t commit_add(polxvec out, const polxvec in, size_t off_comkey);
 
+typedef struct {
+  aes128ctr_ctx ctx;
+  size_t len;
+} jlstream[1];
+
 void jl_sample_mat(uint8_t **jlmat1, uint8_t **jlmat2, uint8_t h[16], size_t len);
 void jl_project(int32_t p[256], const poly *s, size_t len, const uint8_t *jlmat1,
                 const uint8_t *jlmat2);
@@ -86,6 +92,9 @@ void jl_project_multi(int32_t *p, poly *const *s, const size_t *len, size_t n,
 void jl_aggregate_mat(polxvec *phi, size_t nphi, const uint8_t *jlmat1, 
                       const uint8_t *jlmat2, const int64_t *chalz);
 void jl_aggregate_proj(polxvec phi, size_t nbits, const int64_t chalz[256]);
+void jl_sample_stream(jlstream js, uint8_t h[16], size_t len);
+void jl_project_stream(int32_t p[256], const poly *s, size_t len, const jlstream js);
+void jl_aggregate_mat_stream(polxvec *phi, size_t nphi, const jlstream js, const int64_t *chalz);
 
 int verify(const statement st, const witness wt);
 

@@ -8,7 +8,7 @@
 #include "labrador_core.h"
 
 void ldr_aggregate_zq(sparsecnst zqagg[LIFTS], const statement ist, 
-                      const uint8_t *jlmat1, const uint8_t *jlmat2, 
+                      const jlstream js, 
                       const int32_t p[256], size_t nn, size_t r_old, 
                       uint8_t h[16]);
 void ldr_aggregate_rq(sparsecnst finalcnst, const statement ist, 

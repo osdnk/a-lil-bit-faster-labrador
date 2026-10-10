@@ -221,11 +221,12 @@ void jl_project_multi(
   The output phi is a vector of length len resulting from aggregating the 256
   rows of the matrix jlmat.
 */
-void jl_aggregate_mat(
+static void jl_aggregate_core(
   polxvec *phi, 
   size_t nphi,
   const uint8_t *jlmat1,
   const uint8_t *jlmat2, 
+  const jlstream js,
   const int64_t *chalz
 )
 {
@@ -240,8 +241,58 @@ void jl_aggregate_mat(
     for(i=0;i<256*k;i++){
       chalz_div2[i] = cmodq((chalz[256*j+i] * inv2) % Q);
     }
-    polxvec_jlproj_collapsmat(&phi[j], k, jlmat1, jlmat2, chalz_div2);
+    if(js)
+      polxvec_jlproj_collapsmat_stream(&phi[j], k, &js->ctx, js->len, chalz_div2);
+    else
+      polxvec_jlproj_collapsmat(&phi[j], k, jlmat1, jlmat2, chalz_div2);
   }
+}
+
+void jl_aggregate_mat(
+  polxvec *phi, 
+  size_t nphi,
+  const uint8_t *jlmat1,
+  const uint8_t *jlmat2, 
+  const int64_t *chalz
+)
+{
+  jl_aggregate_core(phi, nphi, jlmat1, jlmat2, NULL, chalz);
+}
+
+void jl_sample_stream(
+  jlstream js,
+  uint8_t h[16], 
+  size_t len
+)
+{
+  uint8_t hashbuf[32];
+
+  shake128(hashbuf, 32, h, 16);
+  memcpy(h, hashbuf, 16);
+  aes128ctr_init(&js->ctx, &hashbuf[16], 0);
+  aes128ctr_select(&js->ctx, 0);
+  js->len = len;
+}
+
+void jl_project_stream(
+  int32_t r[256], 
+  const poly *p, 
+  size_t len, 
+  const jlstream js
+)
+{
+  memset(r, 0, 256*sizeof(int32_t));
+  polyvec_jlproj_add_bin1_stream(r, p, len, &js->ctx, js->len);
+}
+
+void jl_aggregate_mat_stream(
+  polxvec *phi, 
+  size_t nphi,
+  const jlstream js,
+  const int64_t *chalz
+)
+{
+  jl_aggregate_core(phi, nphi, NULL, NULL, js, chalz);
 }
 
 /*
