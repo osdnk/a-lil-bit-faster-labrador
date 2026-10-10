@@ -289,29 +289,27 @@ static void ldd_addcheck_ling(
   const polxvec jlmat_agg[LIFTS]
 )
 {
-  size_t i, j, k, off;
+  size_t i, j, k, off, l, m;
   polx cprod;
-  polxvec powers, phi_sv, chalx_sv, acc1, acc2;
+  polxvec powers, phi_sv, phi_sv2, src_sv, chalx_sv, acc1, acc2, acc_sv;
 
   sparsecnst_init(c, 1);
   linfunc_init(c->lin, 1, pp->fz + 1, pp->fz + 1);
 
   c->lin->off[0] = pp->off[LAB_Z];
   polxvec_init(c->lin->phi[0], pp->nmax, 1);
-  polxvec_setzero(c->lin->phi[0], 0, 1, c->lin->phi[0]->len);
-
-  for(i=0;i<pp->r;i++){
-    polxvec_init_subvec(c->lin->phi[0], c->lin->phi[0], 0, 1, phi[i]->len);
-    polxvec_polx_mul_add(c->lin->phi[0], chalx_amortize[i], phi[i]);
+  if(pp->fz == 2){
+    c->lin->off[1] = pp->off[LAB_Z] + pp->nmax;
+    polxvec_init(c->lin->phi[1], pp->nmax, 1);
   }
-  polxvec_init_subvec(c->lin->phi[0], c->lin->phi[0], 0, 1, 0);
 
   // add contribution of the projection matrices to phi
 
   polxvec_init(acc1, 1, 1);
-  polxvec_init(acc2, 1, 1);
+  polxvec_init(acc2, LIFTS, 1);
 
   for(k=0;k<LIFTS;k++){
+    polxvec_init_subvec2(acc_sv, acc2, k, 1, 1);
     for(i=0;i<pp->r;i++){
       for(j=0;j<LIFTS;j++){
         polxvec_init_subvec2(chalx_sv, chalx_zq, j, 1, 1);
@@ -323,21 +321,37 @@ static void ldd_addcheck_ling(
         }
       }
       if(i==0){
-        polxvec_polx_mul(acc2, chalx_amortize[i], acc1);
+        polxvec_polx_mul(acc_sv, chalx_amortize[i], acc1);
       }
       else{
-        polxvec_polx_mul_add(acc2, chalx_amortize[i], acc1);
+        polxvec_polx_mul_add(acc_sv, chalx_amortize[i], acc1);
       }
     }
-    polxvec_refresh(acc2);
-    polxvec_mul_add(c->lin->phi[0], acc2, jlmat_agg[k]);
-    polxvec_refresh(c->lin->phi[0]); // acc2 in LOGQ bits, jlmat_agg in 40 bits
   }
+  polxvec_refresh(acc2);
 
-  if(pp->fz == 2){
-    c->lin->off[1] = pp->off[LAB_Z] + pp->nmax;
-    polxvec_init(c->lin->phi[1], pp->nmax, 1);
-    polxvec_scale(c->lin->phi[1], c->lin->phi[0], 1<<pp->bz);
+  for(off=0;off<pp->nmax;off+=l){
+    l = MIN(32, pp->nmax - off);
+    polxvec_init_subvec2(phi_sv, c->lin->phi[0], off, 1, l);
+    polxvec_setzero(phi_sv, 0, 1, l);
+    for(i=0;i<pp->r;i++){
+      if(off >= phi[i]->len)
+        continue;
+      m = MIN(l, phi[i]->len - off);
+      polxvec_init_subvec2(phi_sv2, phi_sv, 0, 1, m);
+      polxvec_init_subvec2(src_sv, phi[i], off, 1, m);
+      polxvec_polx_mul_add(phi_sv2, chalx_amortize[i], src_sv);
+    }
+    for(k=0;k<LIFTS;k++){
+      polxvec_init_subvec2(acc_sv, acc2, k, 1, 1);
+      polxvec_init_subvec2(src_sv, jlmat_agg[k], off, 1, l);
+      polxvec_mul_add(phi_sv, acc_sv, src_sv);
+      polxvec_refresh(phi_sv);
+    }
+    if(pp->fz == 2){
+      polxvec_init_subvec2(src_sv, c->lin->phi[1], off, 1, l);
+      polxvec_scale(src_sv, phi_sv, 1<<pp->bz);
+    }
   }
 
   c->lin->off[pp->fz] = pp->off[LAB_LING];
