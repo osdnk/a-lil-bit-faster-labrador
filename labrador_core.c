@@ -871,28 +871,37 @@ void lab_addcheck_ling(
   const polxvec phi[r]
 )
 {
-  size_t i, j, off;
+  size_t i, j, off, l, m;
   polx cprod;
-  polxvec powers, phi_sv;
+  polxvec powers, phi_sv, phi_sv2, src_sv;
 
   sparsecnst_init(c, 1);
   linfunc_init(c->lin, 1, fz + 1, fz + 1);
 
   c->lin->off[0] = z_off;
   polxvec_init(c->lin->phi[0], n, 1);
-  polxvec_setzero(c->lin->phi[0], 0, 1, c->lin->phi[0]->len);
-
-  for(i=0;i<r;i++){
-    polxvec_init_subvec(c->lin->phi[0], c->lin->phi[0], 0, 1, phi[i]->len);
-    polxvec_polx_mul_add(c->lin->phi[0], chalx[i], phi[i]);
-  }
-  polxvec_init_subvec(c->lin->phi[0], c->lin->phi[0], 0, 1, 0);
-  polxvec_refresh(c->lin->phi[0]);
-
   if(fz == 2){
     c->lin->off[1] = z_off + n;
     polxvec_init(c->lin->phi[1], n, 1);
-    polxvec_scale(c->lin->phi[1], c->lin->phi[0], 1<<bz);
+  }
+
+  for(off=0;off<n;off+=l){
+    l = MIN(32, n - off);
+    polxvec_init_subvec2(phi_sv, c->lin->phi[0], off, 1, l);
+    polxvec_setzero(phi_sv, 0, 1, l);
+    for(i=0;i<r;i++){
+      if(off >= phi[i]->len)
+        continue;
+      m = MIN(l, phi[i]->len - off);
+      polxvec_init_subvec2(phi_sv2, phi_sv, 0, 1, m);
+      polxvec_init_subvec2(src_sv, phi[i], off, 1, m);
+      polxvec_polx_mul_add(phi_sv2, chalx[i], src_sv);
+    }
+    polxvec_refresh(phi_sv);
+    if(fz == 2){
+      polxvec_init_subvec2(src_sv, c->lin->phi[1], off, 1, l);
+      polxvec_scale(src_sv, phi_sv, 1<<bz);
+    }
   }
 
   c->lin->off[fz] = h_off;
