@@ -6,6 +6,15 @@
 #include "data.h"
 #include "polz.h"
 #include "jlproj.h"
+#include "aesctr.h"
+#include "malloc.h"
+
+static void jlproj_stream_cols(uint8_t *out, const aes128ctr_ctx *ctx, size_t col, size_t ncols) {
+  aes128ctr_ctx t = *ctx;
+
+  t.n = _mm_insert_epi64(ctx->n,col*(256*N/8/16),1);
+  aes128ctr_squeezeblocks(out,ncols*(256*N/8/AES128CTR_BLOCKBYTES),&t);
+}
 
 /* Substracting 2 iid random variables with P(-1)=0.5, P(1)=0.5
  * gives random variable with P(-2)=0.25, P(0)=0.5, P(2)=0.25.
@@ -310,12 +319,15 @@ static void jlproj_apply64x4(int32_t *out[4], const __m512i *tab, const __m512i 
   }
 }
 
-void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len, size_t np,
-                                   const uint8_t *mat1, const uint8_t *mat2)
+static void jlproj_multi_core(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                              const uint8_t *mat1, const uint8_t *mat2, const aes128ctr_ctx *ctx,
+                              size_t matlen)
 {
   size_t i,j,k,l,g,maxlen,pf;
   __m512i tab4[4*16],idx[2][256];
   int32_t *out4[4];
+  alignas(64) uint8_t buf[2*256*N/8];
+  const uint8_t *c1, *c2;
 
   maxlen = 0;
   for(l=0;l<np;l++)
@@ -323,25 +335,35 @@ void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len
 
   k = 2;
   for(i=0;i<maxlen;i++) {
+    if(ctx) {
+      jlproj_stream_cols(buf,ctx,i,1);
+      jlproj_stream_cols(&buf[256*N/8],ctx,matlen+i,1);
+      c1 = buf;
+      c2 = &buf[256*N/8];
+    }
+    else {
+      c1 = &mat1[256*N/8*i];
+      c2 = &mat2[256*N/8*i];
+    }
     g = 0;
     for(l=0;l<np;l++)
       g += (i < len[l]);
     if(g < 3) {
       for(j=0;j<N/64;j++) {
-        pf = (k++ < N/64*maxlen) ? 2*2048 : 0;
+        pf = (!ctx && k++ < N/64*maxlen) ? 2*2048 : 0;
         for(l=0;l<np;l++) {
           if(i < len[l]) {
-            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&mat1[256*N/8*i+2048*j],pf);
-            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&mat2[256*N/8*i+2048*j],pf);
+            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&c1[2048*j],pf);
+            jlproj_add64(&r[256*l],&p[l][i]->c[64*j],&c2[2048*j],pf);
           }
         }
       }
       continue;
     }
     for(j=0;j<N/64;j++) {
-      pf = (k++ < N/64*maxlen) ? 2*2048 : 0;
-      jlproj_idx64(idx[0],&mat1[256*N/8*i+2048*j],pf);
-      jlproj_idx64(idx[1],&mat2[256*N/8*i+2048*j],pf);
+      pf = (!ctx && k++ < N/64*maxlen) ? 2*2048 : 0;
+      jlproj_idx64(idx[0],&c1[2048*j],pf);
+      jlproj_idx64(idx[1],&c2[2048*j],pf);
       g = 0;
       for(l=0;l<np;l++) {
         if(i < len[l]) {
@@ -363,6 +385,18 @@ void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len
 
   for(i=0;i<256*np;i++)
     r[i] >>= 1;
+}
+
+void polyvec_jlproj_add_bin1_multi(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                                   const uint8_t *mat1, const uint8_t *mat2)
+{
+  jlproj_multi_core(r,p,len,np,mat1,mat2,NULL,0);
+}
+
+void polyvec_jlproj_add_bin1_multi_stream(int32_t *r, poly *const *p, const size_t *len, size_t np,
+                                          const aes128ctr_ctx *ctx, size_t matlen)
+{
+  jlproj_multi_core(r,p,len,np,NULL,NULL,ctx,matlen);
 }
 
 void poly_jlproj_add(int32_t out[256], const poly in, const uint8_t mat[256*N/8]) {
@@ -674,13 +708,33 @@ void jlproj_expand_challenge(int64_t alpha[256], const uint8_t buf[256*QBYTES]) 
 #endif
 }
 
-void polxvec_jlproj_collapsmat(polxvec *r, size_t nr, const uint8_t *mat1, const uint8_t *mat2,
-                               const int64_t *alpha)
+void polyvec_jlproj_add_bin1_stream(int32_t r[256], const poly *p, size_t len, const aes128ctr_ctx *ctx,
+                                    size_t matlen)
 {
-  size_t i,j,l,len;
+  size_t i,j;
+  alignas(64) uint8_t buf[2*256*N/8];
+
+  for(i=0;i<len;i++) {
+    jlproj_stream_cols(buf,ctx,i,1);
+    jlproj_stream_cols(&buf[256*N/8],ctx,matlen+i,1);
+    for(j=0;j<N/64;j++) {
+      jlproj_add64(r,&p[i]->c[64*j],&buf[2048*j],0);
+      jlproj_add64(r,&p[i]->c[64*j],&buf[256*N/8+2048*j],0);
+    }
+  }
+  for(i=0;i<256;i++)
+    r[i] >>= 1;
+}
+
+static void jlproj_collapsmat_core(polxvec *r, size_t nr, const uint8_t *mat1, const uint8_t *mat2,
+                                   const aes128ctr_ctx *ctx, size_t matlen, const int64_t *alpha)
+{
+  size_t i,j,l,len,bl;
   __m512i tab[LIFTS*8*16];
   alignas(64) int64_t raw[LIFTS*16*N];
   polz t[16];
+  uint8_t *buf = NULL;
+  const uint8_t *m1, *m2;
 
   if(!nr)
     return;
@@ -693,18 +747,46 @@ void polxvec_jlproj_collapsmat(polxvec *r, size_t nr, const uint8_t *mat1, const
     for(i=0;i<8;i++)
       jlproj_collapstab(&tab[16*(8*l+i)],&alpha[256*l+32*i]);
 
+  bl = MIN(16,len);
+  if(ctx)
+    buf = _aligned_alloc(64,2*bl*256*N/8);
+
   for(i=0;i<len;i+=j) {
     j = MIN(16,len-i);
+    if(ctx) {
+      jlproj_stream_cols(buf,ctx,i,j);
+      jlproj_stream_cols(&buf[bl*256*N/8],ctx,matlen+i,j);
+      m1 = buf;
+      m2 = &buf[bl*256*N/8];
+    }
+    else {
+      m1 = &mat1[256*N/8*i];
+      m2 = &mat2[256*N/8*i];
+    }
     if(nr == LIFTS)
-      jlproj_collapsmat16(raw,&mat1[256*N/8*i],&mat2[256*N/8*i],j*N,tab,LIFTS);
+      jlproj_collapsmat16(raw,m1,m2,j*N,tab,LIFTS);
     else
       for(l=0;l<nr;l++)
-        jlproj_collapsmat16(&raw[16*N*l],&mat1[256*N/8*i],&mat2[256*N/8*i],j*N,&tab[128*l],1);
+        jlproj_collapsmat16(&raw[16*N*l],m1,m2,j*N,&tab[128*l],1);
     for(l=0;l<nr;l++) {
       jlproj_topolz(t,&raw[16*N*l],j);
       polzvec_topolxvec(r[l],t,i,1,j);
     }
   }
+
+  free(buf);
+}
+
+void polxvec_jlproj_collapsmat(polxvec *r, size_t nr, const uint8_t *mat1, const uint8_t *mat2,
+                               const int64_t *alpha)
+{
+  jlproj_collapsmat_core(r,nr,mat1,mat2,NULL,0,alpha);
+}
+
+void polxvec_jlproj_collapsmat_stream(polxvec *r, size_t nr, const aes128ctr_ctx *ctx, size_t matlen,
+                                      const int64_t *alpha)
+{
+  jlproj_collapsmat_core(r,nr,NULL,NULL,ctx,matlen,alpha);
 }
 
 static inline int64_t _mm512_hsum_epi64(__m512i a) {

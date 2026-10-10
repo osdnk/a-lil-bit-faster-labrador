@@ -21,8 +21,7 @@ static void ldd_collapse_jl(
   polxvec phi_jlproj[LIFTS],
   size_t nmax, 
   size_t jlbits_max,
-  const uint8_t *jlmat1,
-  const uint8_t *jlmat2,
+  const jlstream js,
   uint8_t h[16]
 )
 {
@@ -41,7 +40,7 @@ static void ldd_collapse_jl(
     polxvec_init(phi_jlproj[i], jlbits_max * 256/N, 1);
   }
 
-  jl_aggregate_mat(jlmat_agg, LIFTS, jlmat1, jlmat2, chalz_jlmat[0]);
+  jl_aggregate_mat_stream(jlmat_agg, LIFTS, js, chalz_jlmat[0]);
 
   for(i=0;i<LIFTS;i++){
     jl_aggregate_proj(phi_jlproj[i], jlbits_max, chalz_jlmat[i]);
@@ -508,7 +507,7 @@ void ldd_prove(
 {
   size_t i, j, k, tpos, projpos, off, liftpos;
   size_t jlbits[pp->r], jlbits_max;
-  uint8_t *jlmat1, *jlmat2;
+  jlstream js;
   int32_t *proj32;
   int64_t proj64[256];
   int64_t bufbits[4*pp->randlen*N], chalz_jl[LIFTS][LIFTS*pp->r];
@@ -649,12 +648,12 @@ void ldd_prove(
 
   timing_start(&time, "Compute JL projections");
   
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nmax);
+  jl_sample_stream(js, ost->h, pp->nmax);
 
   polxvec_init(projx, 256/N, 0);
   projpos = pp->off[LAB_PROJ];
   proj32 = _malloc(256*pp->r*sizeof(int32_t));
-  jl_project_multi(proj32, sy, pp->n, pp->r, jlmat1, jlmat2);
+  jl_project_multi_stream(proj32, sy, pp->n, pp->r, js);
   for(i=0;i<pp->r;i++){
     for(j=0;j<256;j++){
       proj64[j] = proj32[256*i+j];
@@ -689,7 +688,7 @@ void ldd_prove(
   
   timing_start(&time, "Collapse JL");
 
-  ldd_collapse_jl(jlmat_agg, phi_jlproj, pp->nmax, jlbits_max, jlmat1, jlmat2,
+  ldd_collapse_jl(jlmat_agg, phi_jlproj, pp->nmax, jlbits_max, js,
                   ost->h);
 
   timing_end(&time);
@@ -896,7 +895,6 @@ void ldd_prove(
   polxvec_free(U2);
   polxvec_free(u2d);
   polxvec_free(zx);
-  free(jlmat1);
   free(chalx_amortize);
 
   timing_end(&time);
@@ -911,7 +909,7 @@ void ldd_reduce(
 )
 {
   size_t i, jlbits[pp->r], off, jlbits_max;
-  uint8_t *jlmat1, *jlmat2;
+  jlstream js;
   int64_t chalz_jl[LIFTS][LIFTS*pp->r];
   polx *chalx_amortize;
   polxvec phi[pp->r], chalx_zq, jlmat_agg[LIFTS], phi_jlproj[LIFTS];
@@ -935,7 +933,7 @@ void ldd_reduce(
 
   // Sample JL matrices
 
-  jl_sample_mat(&jlmat1, &jlmat2, ost->h, pp->nmax);
+  jl_sample_stream(js, ost->h, pp->nmax);
 
   // Hash second message
 
@@ -945,7 +943,7 @@ void ldd_reduce(
   
   timing_start(&time, "Collapse JL");
 
-  ldd_collapse_jl(jlmat_agg, phi_jlproj, pp->nmax, jlbits_max, jlmat1, jlmat2,
+  ldd_collapse_jl(jlmat_agg, phi_jlproj, pp->nmax, jlbits_max, js,
                   ost->h);
 
   timing_end(&time);
@@ -1014,7 +1012,6 @@ void ldd_reduce(
   sparsecnst_free(finalcnst);
 
   polxvec_free(chalx_zq);
-  free(jlmat1);
   free(chalx_amortize);
 
   timing_end(&time);
