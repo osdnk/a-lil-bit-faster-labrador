@@ -1811,49 +1811,55 @@ void zqcnstset_lifts_canonical(
   }
   coef &= 2*tot <= nl*nn;
 
-  x = _aligned_alloc(64, MAX((coef) ? tot : 0, 1)*N*sizeof(uint64_t));
-  cnt = _malloc((ntile + 1)*sizeof(size_t));
-  memset(cnt, 0, (ntile + 1)*sizeof(size_t));
-  w = _malloc(MAX(nl*zqc->nsparse, 1)*sizeof(*w));
-  ns = 0;
-  nx = 0;
-  for(j=0;coef && j<zqc->nsparse;j++){
-    for(p=0;p<zqc->sparse[j]->lin->nparts;p++){
-      off = zqc->sparse[j]->lin->off[p];
-      len = zqc->sparse[j]->lin->phi[p]->len;
-      zq_polz_tomodq(&x[nx*N], zqc->sparse[j]->lin->phi[p]);
-      for(a=off;a<off+len;a=b){
-        b = MIN(off + len, (a/ZQ_TILE + 1)*ZQ_TILE);
-        cnt[a/ZQ_TILE + 1]++;
-        ns++;
-      }
-      nx += len;
-    }
-  }
-  for(i=0;i<ntile;i++){
-    cnt[i+1] += cnt[i];
-  }
-  seg = _malloc(MAX(ns, 1)*sizeof(zqseg));
-  nx = 0;
-  for(j=0;coef && j<zqc->nsparse;j++){
-    for(p=0;p<zqc->sparse[j]->lin->nparts;p++){
-      off = zqc->sparse[j]->lin->off[p];
-      len = zqc->sparse[j]->lin->phi[p]->len;
-      for(a=off;a<off+len;a=b){
-        b = MIN(off + len, (a/ZQ_TILE + 1)*ZQ_TILE);
-        seg[cnt[a/ZQ_TILE]].pos = a;
-        seg[cnt[a/ZQ_TILE]].len = b - a;
-        seg[cnt[a/ZQ_TILE]].j = j;
-        seg[cnt[a/ZQ_TILE]].x = &x[(nx + a - off)*N];
-        cnt[a/ZQ_TILE]++;
-      }
-      nx += len;
-    }
-  }
-  for(l=0;l<nl;l++){
+  x = NULL;
+  cnt = NULL;
+  seg = NULL;
+  w = NULL;
+  if(coef){
+    x = _aligned_alloc(64, MAX(tot, 1)*N*sizeof(uint64_t));
+    cnt = _malloc((ntile + 1)*sizeof(size_t));
+    memset(cnt, 0, (ntile + 1)*sizeof(size_t));
+    w = _malloc(MAX(nl*zqc->nsparse, 1)*sizeof(*w));
+    ns = 0;
+    nx = 0;
     for(j=0;j<zqc->nsparse;j++){
-      w[l*zqc->nsparse + j][0] = zq_modq(chalz[l*stride + j]);
-      w[l*zqc->nsparse + j][1] = ((unsigned __int128)w[l*zqc->nsparse + j][0] << ZQ_SHOUP) / ZQ_Q;
+      for(p=0;p<zqc->sparse[j]->lin->nparts;p++){
+        off = zqc->sparse[j]->lin->off[p];
+        len = zqc->sparse[j]->lin->phi[p]->len;
+        zq_polz_tomodq(&x[nx*N], zqc->sparse[j]->lin->phi[p]);
+        for(a=off;a<off+len;a=b){
+          b = MIN(off + len, (a/ZQ_TILE + 1)*ZQ_TILE);
+          cnt[a/ZQ_TILE + 1]++;
+          ns++;
+        }
+        nx += len;
+      }
+    }
+    for(i=0;i<ntile;i++){
+      cnt[i+1] += cnt[i];
+    }
+    seg = _malloc(MAX(ns, 1)*sizeof(zqseg));
+    nx = 0;
+    for(j=0;j<zqc->nsparse;j++){
+      for(p=0;p<zqc->sparse[j]->lin->nparts;p++){
+        off = zqc->sparse[j]->lin->off[p];
+        len = zqc->sparse[j]->lin->phi[p]->len;
+        for(a=off;a<off+len;a=b){
+          b = MIN(off + len, (a/ZQ_TILE + 1)*ZQ_TILE);
+          seg[cnt[a/ZQ_TILE]].pos = a;
+          seg[cnt[a/ZQ_TILE]].len = b - a;
+          seg[cnt[a/ZQ_TILE]].j = j;
+          seg[cnt[a/ZQ_TILE]].x = &x[(nx + a - off)*N];
+          cnt[a/ZQ_TILE]++;
+        }
+        nx += len;
+      }
+    }
+    for(l=0;l<nl;l++){
+      for(j=0;j<zqc->nsparse;j++){
+        w[l*zqc->nsparse + j][0] = zq_modq(chalz[l*stride + j]);
+        w[l*zqc->nsparse + j][1] = ((unsigned __int128)w[l*zqc->nsparse + j][0] << ZQ_SHOUP) / ZQ_Q;
+      }
     }
   }
 
@@ -1911,7 +1917,7 @@ void zqcnstset_lifts_canonical(
     polxvec_init_subvec2(sx_sv, sxl, lo, 1, hi-lo);
     for(l=0;l<nl;l++){
       zq_polz_add(acc, &jz[l][lo], hi-lo, 1);
-      for(i=(tt) ? cnt[tt-1] : 0;i<cnt[tt];i++){
+      for(i=(coef && tt) ? cnt[tt-1] : 0;coef && i<cnt[tt];i++){
         zq_shoup_add(&acc[(seg[i].pos - lo)*N], seg[i].x, seg[i].len*N, 
                      w[l*zqc->nsparse + seg[i].j]);
       }
@@ -1928,13 +1934,15 @@ void zqcnstset_lifts_canonical(
       polzvec_topolxvec(agg[l]->lin->phi[0], t, lo, 1, hi-lo);
       polxvec_init_subvec2(out_sv, agg[l]->lin->phi[0], lo, 1, hi-lo);
       polxvec_init_subvec2(ev_sv, ev, l, 1, 1);
-      polxvec_sprod(tv, out_sv, sx_sv);
+      polxvec_sprod_guarded(tv, out_sv, sx_sv);
+      polxvec_guard(ev_sv, polxvec_maxwidth(tv));
       polxvec_add(ev_sv, ev_sv, tv);
     }
   }
 
   for(l=0;l<nl;l++){
     polxvec_init_subvec2(ev_sv, ev, l, 1, 1);
+    polxvec_guard(ev_sv, polxvec_maxwidth(agg[l]->b));
     polxvec_sub(ev_sv, ev_sv, agg[l]->b);
   }
 
