@@ -331,6 +331,7 @@ void ldr_tail_prove(
   polxvec sxl, sxq[pp->r], sxq_old[ist->r], phi[pp->r], phi_amortize, tx, liftx;
   polxvec liftx_sv, chalx_lift[LIFTS];
   int64_t *chalz_lift;
+  polz *jlz[LIFTS];
   sparsecnst zqagg[LIFTS], finalcnst;
 
   // View input witness with new split
@@ -389,13 +390,13 @@ void ldr_tail_prove(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, &chalz_lift, chalx_lift, ist, js, pi->p,
+  ldr_aggregate_zq(zqagg, jlz, &chalz_lift, chalx_lift, ist, js, pi->p,
                    pp->nn, ost->h);
 
   // Lift constraints
 
   polxvec_init(liftx, LIFTS, 1);
-  ldr_lifts_eval(liftx, zqagg, chalz_lift, chalx_lift, ist, sxq_old, sxl);
+  ldr_lifts_eval(liftx, zqagg, jlz, chalz_lift, chalx_lift, ist, sxq_old, sxl);
   for(i=0;i<LIFTS;i++){
     polxvec_init_subvec2(liftx_sv, liftx, i, 1, 1);
     polzvec_frompolxvec(&pi->m[2][i], liftx_sv, 0, 1, 1);
@@ -481,7 +482,7 @@ int ldr_tail_reduce(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, &chalz_lift, chalx_lift, ist, js, pi->p,
+  ldr_aggregate_zq(zqagg, NULL, &chalz_lift, chalx_lift, ist, js, pi->p,
                    pp->nn, ost->h);
 
   // Update constraints with liftings

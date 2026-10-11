@@ -726,10 +726,11 @@ void polyvec_jlproj_add_bin1_stream(int32_t r[256], const poly *p, size_t len, c
     r[i] >>= 1;
 }
 
-static void jlproj_collapsmat_core(polxvec *r, size_t nr, const uint8_t *mat1, const uint8_t *mat2,
-                                   const aes128ctr_ctx *ctx, size_t matlen, const int64_t *alpha)
+static void jlproj_collapsmat_core(polxvec *r, polz **rz, size_t nr, size_t len, const uint8_t *mat1,
+                                   const uint8_t *mat2, const aes128ctr_ctx *ctx, size_t matlen,
+                                   const int64_t *alpha)
 {
-  size_t i,j,l,len,bl;
+  size_t i,j,l,bl;
   __m512i tab[LIFTS*8*16];
   alignas(64) int64_t raw[LIFTS*16*N];
   polz t[16];
@@ -739,8 +740,7 @@ static void jlproj_collapsmat_core(polxvec *r, size_t nr, const uint8_t *mat1, c
   if(!nr)
     return;
   assert(nr <= LIFTS);
-  len = r[0]->len;
-  for(l=1;l<nr;l++)
+  for(l=0;r && l<nr;l++)
     assert(r[l]->len == len);
 
   for(l=0;l<nr;l++)
@@ -769,6 +769,10 @@ static void jlproj_collapsmat_core(polxvec *r, size_t nr, const uint8_t *mat1, c
       for(l=0;l<nr;l++)
         jlproj_collapsmat16(&raw[16*N*l],m1,m2,j*N,&tab[128*l],1);
     for(l=0;l<nr;l++) {
+      if(rz) {
+        jlproj_topolz(&rz[l][i],&raw[16*N*l],j);
+        continue;
+      }
       jlproj_topolz(t,&raw[16*N*l],j);
       polzvec_topolxvec(r[l],t,i,1,j);
     }
@@ -780,13 +784,19 @@ static void jlproj_collapsmat_core(polxvec *r, size_t nr, const uint8_t *mat1, c
 void polxvec_jlproj_collapsmat(polxvec *r, size_t nr, const uint8_t *mat1, const uint8_t *mat2,
                                const int64_t *alpha)
 {
-  jlproj_collapsmat_core(r,nr,mat1,mat2,NULL,0,alpha);
+  jlproj_collapsmat_core(r,NULL,nr,nr ? r[0]->len : 0,mat1,mat2,NULL,0,alpha);
 }
 
 void polxvec_jlproj_collapsmat_stream(polxvec *r, size_t nr, const aes128ctr_ctx *ctx, size_t matlen,
                                       const int64_t *alpha)
 {
-  jlproj_collapsmat_core(r,nr,NULL,NULL,ctx,matlen,alpha);
+  jlproj_collapsmat_core(r,NULL,nr,nr ? r[0]->len : 0,NULL,NULL,ctx,matlen,alpha);
+}
+
+void polzvec_jlproj_collapsmat_stream(polz **r, size_t nr, size_t len, const aes128ctr_ctx *ctx,
+                                      size_t matlen, const int64_t *alpha)
+{
+  jlproj_collapsmat_core(NULL,r,nr,len,NULL,NULL,ctx,matlen,alpha);
 }
 
 static inline int64_t _mm512_hsum_epi64(__m512i a) {

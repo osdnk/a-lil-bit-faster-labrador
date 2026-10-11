@@ -13,6 +13,7 @@ static size_t ldr_chalz_stride(const statement ist){
 
 void ldr_aggregate_zq(
   sparsecnst zqagg[LIFTS], 
+  polz *jlz[LIFTS],
   int64_t **chalz,
   polxvec chalx[LIFTS],
   const statement ist, 
@@ -50,9 +51,17 @@ void ldr_aggregate_zq(
     zqagg[i]->lin->off[0] = 0;
     polxvec_init(zqagg[i]->lin->phi[0], nn, 1);
     polxvec_init_subvec2(jlagg[i], zqagg[i]->lin->phi[0], 0, 1, nn);
+    if(jlz){
+      jlz[i] = _aligned_alloc(64, MAX(nn, 1)*sizeof(polz));
+    }
   }
 
-  jl_aggregate_mat_stream(jlagg, LIFTS, js, chalz_jl[0]);
+  if(jlz){
+    jl_aggregate_mat_stream_polz(jlz, LIFTS, nn, js, chalz_jl[0]);
+  }
+  else{
+    jl_aggregate_mat_stream(jlagg, LIFTS, js, chalz_jl[0]);
+  }
 
   for(i=0;i<LIFTS;i++){
     polxvec_setwidths1(zqagg[i]->lin->phi[0], 0, 1, nn, 16*WIDTHMOD(LOGQ));
@@ -64,6 +73,7 @@ void ldr_aggregate_zq(
 void ldr_lifts_eval(
   polxvec liftx,
   sparsecnst zqagg[LIFTS],
+  polz *jlz[LIFTS],
   const int64_t *chalz,
   const polxvec chalx[LIFTS],
   const statement ist,
@@ -71,8 +81,13 @@ void ldr_lifts_eval(
   const polxvec sxl
 )
 {
-  zqcnstset_lifts_canonical(liftx, zqagg, ist->zqcnst, chalz, 
+  size_t i;
+
+  zqcnstset_lifts_canonical(liftx, zqagg, jlz, ist->zqcnst, chalz, 
                             ldr_chalz_stride(ist), chalx, sxq, sxl);
+  for(i=0;i<LIFTS;i++){
+    free(jlz[i]);
+  }
 }
 
 void ldr_aggregate_rq(
@@ -241,6 +256,7 @@ void ldr_prove(
   polxvec sxl, sxq[pp->r], sxq_old[ist->r], phi[pp->r];
   polxvec tx, u1x, tgd, liftx, liftx_sv, u2x, hd, zx, chalx_lift[LIFTS];
   int64_t *chalz_lift;
+  polz *jlz[LIFTS];
   sparsecnst zqagg[LIFTS], finalcnst;
 
   // View input witness with new split
@@ -314,13 +330,13 @@ void ldr_prove(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, &chalz_lift, chalx_lift, ist, js, pi->p,
+  ldr_aggregate_zq(zqagg, jlz, &chalz_lift, chalx_lift, ist, js, pi->p,
                    pp->nn, ost->h);
 
   // Lift constraints
 
   polxvec_init(liftx, LIFTS, 1);
-  ldr_lifts_eval(liftx, zqagg, chalz_lift, chalx_lift, ist, sxq_old, sxl);
+  ldr_lifts_eval(liftx, zqagg, jlz, chalz_lift, chalx_lift, ist, sxq_old, sxl);
   for(i=0;i<LIFTS;i++){
     polxvec_init_subvec2(liftx_sv, liftx, i, 1, 1);
     polzvec_frompolxvec(&pi->m[2][i], liftx_sv, 0, 1, 1);
@@ -431,7 +447,7 @@ int ldr_reduce(
 
   // Aggregate projections with other Zq constraints
 
-  ldr_aggregate_zq(zqagg, &chalz_lift, chalx_lift, ist, js, pi->p,
+  ldr_aggregate_zq(zqagg, NULL, &chalz_lift, chalx_lift, ist, js, pi->p,
                    pp->nn, ost->h);
 
   // Update constraints with liftings

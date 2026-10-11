@@ -213,6 +213,8 @@ void jl_project_multi(
 */
 static void jl_aggregate_core(
   polxvec *phi, 
+  polz **phiz,
+  size_t len,
   size_t nphi,
   const uint8_t *jlmat1,
   const uint8_t *jlmat2, 
@@ -231,7 +233,9 @@ static void jl_aggregate_core(
     for(i=0;i<256*k;i++){
       chalz_div2[i] = cmodq((chalz[256*j+i] * inv2) % Q);
     }
-    if(js)
+    if(phiz)
+      polzvec_jlproj_collapsmat_stream(&phiz[j], k, len, &js->ctx, js->len, chalz_div2);
+    else if(js)
       polxvec_jlproj_collapsmat_stream(&phi[j], k, &js->ctx, js->len, chalz_div2);
     else
       polxvec_jlproj_collapsmat(&phi[j], k, jlmat1, jlmat2, chalz_div2);
@@ -262,7 +266,7 @@ void jl_aggregate_mat(
   const int64_t *chalz
 )
 {
-  jl_aggregate_core(phi, nphi, jlmat1, jlmat2, NULL, chalz);
+  jl_aggregate_core(phi, NULL, 0, nphi, jlmat1, jlmat2, NULL, chalz);
 }
 
 void jl_sample_stream(
@@ -310,7 +314,18 @@ void jl_aggregate_mat_stream(
   const int64_t *chalz
 )
 {
-  jl_aggregate_core(phi, nphi, NULL, NULL, js, chalz);
+  jl_aggregate_core(phi, NULL, 0, nphi, NULL, NULL, js, chalz);
+}
+
+void jl_aggregate_mat_stream_polz(
+  polz **phi, 
+  size_t nphi,
+  size_t len,
+  const jlstream js,
+  const int64_t *chalz
+)
+{
+  jl_aggregate_core(NULL, phi, len, nphi, NULL, NULL, js, chalz);
 }
 
 /*

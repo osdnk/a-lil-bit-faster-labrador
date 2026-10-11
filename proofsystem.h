@@ -98,6 +98,8 @@ void jl_project_stream(int32_t p[256], const poly *s, size_t len, const jlstream
 void jl_project_multi_stream(int32_t *p, poly *const *s, const size_t *len, size_t n,
                              const jlstream js);
 void jl_aggregate_mat_stream(polxvec *phi, size_t nphi, const jlstream js, const int64_t *chalz);
+void jl_aggregate_mat_stream_polz(polz **phi, size_t nphi, size_t len, const jlstream js,
+                                  const int64_t *chalz);
 
 int verify(const statement st, const witness wt);
 
