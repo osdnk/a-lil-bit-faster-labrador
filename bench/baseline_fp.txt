@@ -1,0 +1,15 @@
+r=1 len=1024 ncnst=2 zk=0 fp=b61bb706fa99f037
+r=5 len=1000 ncnst=5 zk=0 fp=ea3980725296cacb
+r=20 len=1000 ncnst=5 zk=0 fp=e2390765d578226a
+r=2 len=2000 ncnst=5 zk=0 fp=f7778e41e22a2cef
+r=1 len=4096 ncnst=2 zk=0 fp=0231fc1d13ac62a0
+r=2 len=4096 ncnst=0 zk=0 fp=3caef9b6391626bd
+r=1 len=1024 ncnst=2 zk=1 fp=a2f9027e02568cea
+r=5 len=2000 ncnst=2 zk=1 fp=7419f58a41917fc7
+r=1 len=16384 ncnst=2 zk=0 fp=707bce048665d72e
+r=5 len=10000 ncnst=2 zk=0 fp=e3ea6030608a5bb4
+r=1 len=65536 ncnst=2 zk=0 fp=06e4118d6e4fe03f
+LDR r=1 len=4096 ncnst=2 fp=91aba7d3442fd770
+LDR r=5 len=2000 ncnst=5 fp=be206529f0345d3a
+LDR r=1 len=65536 ncnst=2 fp=07e12cc4ffdcf6ea
+LDR r=5 len=10000 ncnst=2 fp=5ad6bab8eb7baaa2

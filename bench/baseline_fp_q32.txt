@@ -1,0 +1,8 @@
+r=1 len=1024 ncnst=2 zk=0 fp=b48f1157dda0a59c
+r=5 len=1000 ncnst=5 zk=0 fp=d75d72e363a6519d
+r=20 len=1000 ncnst=5 zk=0 fp=7e002c60526611e0
+r=2 len=2000 ncnst=5 zk=0 fp=3faca301595455b3
+r=1 len=4096 ncnst=2 zk=0 fp=877ef4e460e72eb0
+r=2 len=4096 ncnst=0 zk=0 fp=a7b191e4bc28fde8
+LDR r=1 len=4096 ncnst=2 fp=bbe6449cf76e9668
+LDR r=5 len=2000 ncnst=5 fp=bfc6016a816485e8
